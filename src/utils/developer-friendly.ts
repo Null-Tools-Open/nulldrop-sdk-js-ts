@@ -58,32 +58,32 @@ export class Logger {
 
   info(message: string, ...args: any[]) {
     if (!this.enabled) return;
-    console.info(`${this.prefix} ℹ️ ${message}`, ...args);
+    console.info(`${this.prefix}  ${message}`, ...args);
   }
 
   warn(message: string, ...args: any[]) {
     if (!this.enabled) return;
-    console.warn(`${this.prefix} ⚠️ ${message}`, ...args);
+    console.warn(`${this.prefix}  ${message}`, ...args);
   }
 
   error(message: string, ...args: any[]) {
     if (!this.enabled) return;
-    console.error(`${this.prefix} ❌ ${message}`, ...args);
+    console.error(`${this.prefix}  ${message}`, ...args);
   }
 
   debug(message: string, ...args: any[]) {
     if (!this.enabled) return;
-    console.debug(`${this.prefix} 🐛 ${message}`, ...args);
+    console.debug(`${this.prefix}  ${message}`, ...args);
   }
 
   time(label: string) {
     if (!this.enabled) return;
-    console.time(`${this.prefix} ⏱️ ${label}`);
+    console.time(`${this.prefix}  ${label}`);
   }
 
   timeEnd(label: string) {
     if (!this.enabled) return;
-    console.timeEnd(`${this.prefix} ⏱️ ${label}`);
+    console.timeEnd(`${this.prefix}  ${label}`);
   }
 
   request(method: string, url: string, options?: any) {
@@ -93,7 +93,7 @@ export class Logger {
 
   response(status: number, url: string, data?: any) {
     if (!this.enabled) return;
-    const emoji = status >= 200 && status < 300 ? '✅' : '❌';
+    const emoji = status >= 200 && status < 300 ? '√' : '×';
     this.log(`${emoji} ${status} ${url}`, data);
   }
 }
