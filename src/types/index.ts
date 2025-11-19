@@ -32,6 +32,9 @@ export interface UploadResponse {
   downloadUrl: string;
   shareUrl: string;
   uploadedAt: string;
+  // v2 API new fields
+  isPublic?: boolean;
+  _perf?: number;
 }
 
 export interface FileDetails {
@@ -46,6 +49,8 @@ export interface FileDetails {
   uploadedAt: string;
   updatedAt: string;
   expiresAt: string | null;
+  // v2 API new fields
+  isPublic?: boolean;
 }
 
 export interface ListFilesResponse {
@@ -85,4 +90,37 @@ export interface RetryOptions {
   baseDelay: number;
   maxDelay: number;
   backoffFactor: number;
+}
+
+// v2 API specific types
+export interface UploadOptions {
+  isPublic?: boolean;
+}
+
+export interface BulkUploadOptions extends UploadOptions {
+  maxConcurrent?: number;
+}
+
+export interface BulkUploadResult {
+  successful: UploadResponse[];
+  failed: Array<{
+    file: File;
+    error: string;
+  }>;
+  totalUploaded: number;
+  totalFailed: number;
+}
+
+export interface BulkDeleteOptions {
+  maxConcurrent?: number;
+}
+
+export interface BulkDeleteResult {
+  successful: string[];
+  failed: Array<{
+    fileId: string;
+    error: string;
+  }>;
+  totalDeleted: number;
+  totalFailed: number;
 }

@@ -11,6 +11,9 @@ export class FluentUploadResult implements UploadResponse {
   readonly downloadUrl: string;
   readonly shareUrl: string;
   readonly uploadedAt: string;
+  // v2 API fields
+  readonly isPublic?: boolean;
+  readonly _perf?: number;
 
   constructor(private client: NullDropClient, result: UploadResponse) {
     this.id = result.id;
@@ -20,6 +23,13 @@ export class FluentUploadResult implements UploadResponse {
     this.downloadUrl = result.downloadUrl;
     this.shareUrl = result.shareUrl;
     this.uploadedAt = result.uploadedAt;
+    // v2 API fields
+    if (result.isPublic !== undefined) {
+      this.isPublic = result.isPublic;
+    }
+    if (result._perf !== undefined) {
+      this._perf = result._perf;
+    }
   }
 
   async getDetails(): Promise<FileDetails> {
@@ -75,8 +85,40 @@ export class FluentUploadResult implements UploadResponse {
     return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
   }
 
+  /**
+   * Check if file is public (v2 API)
+   * @returns True if file is public, false if private, undefined if not available (v1 API)
+   */
+  isFilePublic(): boolean | undefined {
+    return this.isPublic;
+  }
+
+  /**
+   * Get performance information (v2 API)
+   * @returns Request duration in milliseconds, undefined if not available (v1 API)
+   */
+  getPerformanceMs(): number | undefined {
+    return this._perf;
+  }
+
+  /**
+   * Get formatted performance information (v2 API)
+   * @returns Formatted performance string or 'N/A' if not available
+   */
+  getFormattedPerformance(): string {
+    return this._perf !== undefined ? `${this._perf}ms` : 'N/A';
+  }
+
+  /**
+   * Check if this result includes v2 API features
+   * @returns True if v2 features are available
+   */
+  hasV2Features(): boolean {
+    return this.isPublic !== undefined || this._perf !== undefined;
+  }
+
   toJSON(): UploadResponse {
-    return {
+    const result: UploadResponse = {
       id: this.id,
       filename: this.filename,
       size: this.size,
@@ -85,5 +127,15 @@ export class FluentUploadResult implements UploadResponse {
       shareUrl: this.shareUrl,
       uploadedAt: this.uploadedAt
     };
+
+    // Include v2 fields if available
+    if (this.isPublic !== undefined) {
+      result.isPublic = this.isPublic;
+    }
+    if (this._perf !== undefined) {
+      result._perf = this._perf;
+    }
+
+    return result;
   }
 }

@@ -27,7 +27,7 @@ export class HttpClient {
 
   constructor(
     baseUrl: string = 'https://nulldrop.xyz/api',
-    apiVersion: string = 'v1',
+    apiVersion: string = 'v2',
     apiKey: string,
     timeout: number = 30000,
     retryOptions: Partial<RetryOptions> = {}

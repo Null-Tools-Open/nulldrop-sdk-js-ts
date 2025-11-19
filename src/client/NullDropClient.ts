@@ -7,7 +7,12 @@ import {
   FileDetails, 
   ListFilesResponse, 
   ListOptions, 
-  DeleteResponse 
+  DeleteResponse,
+  UploadOptions,
+  BulkUploadOptions,
+  BulkUploadResult,
+  BulkDeleteOptions,
+  BulkDeleteResult
 } from '../types';
 import { 
   validateApiKey, 
@@ -82,16 +87,24 @@ export class NullDropClient {
   /**
    * Upload a file to Null Drop (enhanced with fluent API)
    * @param file - File object to upload
+   * @param options - Upload options (v2 API supports isPublic parameter)
    * @returns Promise with enhanced upload response
    */
-  async upload(file: File): Promise<FluentUploadResult> {
+  async upload(file: File, options?: UploadOptions): Promise<FluentUploadResult> {
     this.logger.time('upload');
-    this.logger.info(`Uploading file: ${file.name} (${file.size} bytes)`);
     
     validateFile(file);
+    
+    this.logger.info(`Uploading file: ${file.name} (${file.size} bytes)`);
 
     const formData = new FormData();
     formData.append('file', file);
+    
+    // Add v2 API options if provided and using v2
+    if (options?.isPublic !== undefined && this.apiVersion === 'v2') {
+      formData.append('isPublic', options.isPublic.toString());
+      this.logger.info(`Setting isPublic: ${options.isPublic}`);
+    }
 
     const response = await this.httpClient.post<UploadResponse>(
       '/upload',
@@ -233,5 +246,153 @@ export class NullDropClient {
   async getFileCount(): Promise<number> {
     const response = await this.listFiles({ page: 1, limit: 1 });
     return response.pagination?.total || 0;
+  }
+
+  // v2 API Methods
+
+  /**
+   * Upload multiple files in bulk (v2 API only)
+   * @param files - Array of File objects to upload
+   * @param options - Bulk upload options
+   * @returns Promise with bulk upload results
+   */
+  async uploadBulk(files: File[], options?: BulkUploadOptions): Promise<BulkUploadResult> {
+    if (this.apiVersion !== 'v2') {
+      throw new ValidationError('Bulk upload is only available in API v2');
+    }
+
+    if (!Array.isArray(files) || files.length === 0) {
+      throw new ValidationError('Files array must contain at least one file');
+    }
+
+    this.logger.time('bulkUpload');
+    this.logger.info(`Starting bulk upload of ${files.length} files`);
+
+    const maxConcurrent = options?.maxConcurrent || 3;
+    const successful: UploadResponse[] = [];
+    const failed: Array<{ file: File; error: string }> = [];
+
+    // Process files in batches to avoid overwhelming the server
+    for (let i = 0; i < files.length; i += maxConcurrent) {
+      const batch = files.slice(i, i + maxConcurrent);
+      const promises = batch.map(async (file) => {
+        try {
+          const uploadOptions = options?.isPublic !== undefined ? { isPublic: options.isPublic } : undefined;
+          const result = await this.upload(file, uploadOptions);
+          return { success: true as const, data: result, file };
+        } catch (error) {
+          return { 
+            success: false as const, 
+            error: error instanceof Error ? error.message : 'Unknown error', 
+            file 
+          };
+        }
+      });
+
+      const results = await Promise.all(promises);
+      
+      results.forEach((result) => {
+        if (result.success) {
+          // Convert FluentUploadResult to UploadResponse
+          const uploadResponse: UploadResponse = {
+            id: result.data.id,
+            filename: result.data.filename,
+            size: result.data.size,
+            mimeType: result.data.mimeType,
+            downloadUrl: result.data.downloadUrl,
+            shareUrl: result.data.shareUrl,
+            uploadedAt: result.data.uploadedAt,
+          };
+          successful.push(uploadResponse);
+        } else {
+          failed.push({ file: result.file, error: result.error });
+        }
+      });
+    }
+
+    this.logger.timeEnd('bulkUpload');
+    this.logger.info(`Bulk upload completed: ${successful.length} successful, ${failed.length} failed`);
+
+    return {
+      successful,
+      failed,
+      totalUploaded: successful.length,
+      totalFailed: failed.length,
+    };
+  }
+
+  /**
+   * Delete multiple files in bulk (v2 API only)
+   * @param fileIds - Array of file IDs to delete
+   * @param options - Bulk delete options
+   * @returns Promise with bulk delete results
+   */
+  async deleteBulk(fileIds: string[], options?: BulkDeleteOptions): Promise<BulkDeleteResult> {
+    if (this.apiVersion !== 'v2') {
+      throw new ValidationError('Bulk delete is only available in API v2');
+    }
+
+    if (!Array.isArray(fileIds) || fileIds.length === 0) {
+      throw new ValidationError('File IDs array must contain at least one ID');
+    }
+
+    // Validate all file IDs
+    fileIds.forEach((fileId) => {
+      if (!fileId || typeof fileId !== 'string' || fileId.trim().length === 0) {
+        throw new ValidationError('All file IDs must be non-empty strings');
+      }
+    });
+
+    this.logger.time('bulkDelete');
+    this.logger.info(`Starting bulk delete of ${fileIds.length} files`);
+
+    const maxConcurrent = options?.maxConcurrent || 5;
+    const successful: string[] = [];
+    const failed: Array<{ fileId: string; error: string }> = [];
+
+    // Process files in batches
+    for (let i = 0; i < fileIds.length; i += maxConcurrent) {
+      const batch = fileIds.slice(i, i + maxConcurrent);
+      const promises = batch.map(async (fileId) => {
+        try {
+          await this.deleteFile(fileId);
+          return { success: true as const, fileId };
+        } catch (error) {
+          return { 
+            success: false as const, 
+            error: error instanceof Error ? error.message : 'Unknown error', 
+            fileId 
+          };
+        }
+      });
+
+      const results = await Promise.all(promises);
+      
+      results.forEach((result) => {
+        if (result.success) {
+          successful.push(result.fileId);
+        } else {
+          failed.push({ fileId: result.fileId, error: result.error });
+        }
+      });
+    }
+
+    this.logger.timeEnd('bulkDelete');
+    this.logger.info(`Bulk delete completed: ${successful.length} successful, ${failed.length} failed`);
+
+    return {
+      successful,
+      failed,
+      totalDeleted: successful.length,
+      totalFailed: failed.length,
+    };
+  }
+
+  /**
+   * Check if current client is using v2 API
+   * @returns True if using v2 API, false otherwise
+   */
+  isV2Api(): boolean {
+    return this.apiVersion === 'v2';
   }
 }

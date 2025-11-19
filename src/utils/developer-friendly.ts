@@ -22,7 +22,7 @@ export class Environment {
     return {
       timeout: env.isBrowser ? 30000 : 60000, 
       retryAttempts: env.isBrowser ? 2 : 3, 
-      apiVersion: 'v1' as const,
+      apiVersion: 'v2' as const,
       baseUrl: 'https://nulldrop.xyz/api',
       ...(env.isNode && {
         keepAlive: true,
